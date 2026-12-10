@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn pillow numpy httpx
+      - name: Syntax checks (Python & JS)
+        run: |
+          python -m py_compile backend/*.py libraries/*.py tests/test_web_captcha_api.py
+          node --check frontend/awmc-verify.js
+      - name: Run E2E API & engine tests
+        run: python tests/test_web_captcha_api.py

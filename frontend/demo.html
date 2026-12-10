@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AWMC-Verify · 舞萌多模态抗 VLM 人机验证组件游乐场</title>
+  <script src="/static/awmc-verify.js"></script>
+  <style>
+    :root {
+      --bg: radial-gradient(circle at 12% 10%, #e0f2fe 0%, transparent 40%),
+            radial-gradient(circle at 88% 8%, #ede9fe 0%, transparent 42%),
+            linear-gradient(180deg, #f7faff 0%, #f1f5fe 100%);
+      --panel: rgba(255, 255, 255, 0.86);
+      --panel-solid: #ffffff;
+      --panel-2: #f4f7ff;
+      --border: rgba(99, 132, 245, 0.2);
+      --border-strong: rgba(99, 132, 245, 0.42);
+      --text: #172038;
+      --muted: #5a688b;
+      --accent: #4c7dff;
+      --accent-grad: linear-gradient(135deg, #38bdf8 0%, #5b7cfa 52%, #a855f7 100%);
+      --shadow: 0 18px 44px -18px rgba(59, 91, 219, 0.18);
+      --code-bg: #11182c;
+      --code-text: #e2e8f0;
+      --ok-bg: rgba(16, 185, 129, 0.12);
+      --ok-text: #047857;
+      --err-bg: rgba(244, 63, 94, 0.12);
+      --err-text: #be123c;
+    }
+
+    html[data-theme="dark"] {
+      --bg: radial-gradient(circle at 15% 8%, rgba(56, 189, 248, 0.16) 0%, transparent 38%),
+            radial-gradient(circle at 85% 10%, rgba(168, 85, 247, 0.18) 0%, transparent 42%),
+            linear-gradient(180deg, #0b1020 0%, #0f162a 100%);
+      --panel: rgba(18, 25, 46, 0.86);
+      --panel-solid: #151d36;
+      --panel-2: rgba(27, 36, 65, 0.85);
+      --border: rgba(129, 161, 255, 0.2);
+      --border-strong: rgba(139, 168, 255, 0.45);
+      --text: #f1f5ff;
+      --muted: #98a6c9;
+      --accent: #60a5fa;
+      --shadow: 0 22px 52px -18px rgba(0, 0, 0, 0.65);
+      --code-bg: #080d1a;
+      --code-text: #dbeafe;
+      --ok-bg: rgba(16, 185, 129, 0.18);
+      --ok-text: #6ee7b7;
+      --err-bg: rgba(244, 63, 94, 0.18);
+      --err-text: #fda4af;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 52px;
+    }
+
+    /* Hero */
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 24px;
+      padding: 22px 24px;
+      border-radius: 24px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    .hero-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
+      background: var(--accent-grad);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      box-shadow: 0 12px 26px -8px rgba(91, 124, 250, 0.65);
+      flex-shrink: 0;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .version-tag {
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(76, 125, 255, 0.14);
+      color: var(--accent);
+    }
+
+    .hero p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .feat-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    /* Main grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .panel-title {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .control-group {
+      margin-bottom: 18px;
+    }
+
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .control-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Type checkbox cards */
+    .type-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .type-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      cursor: pointer;
+      transition: border-color 0.16s ease, transform 0.14s ease, background 0.16s ease;
+    }
+
+    .type-item:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .type-item.active {
+      border-color: var(--accent);
+      background: rgba(76, 125, 255, 0.1);
+    }
+
+    .type-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: #5b7cfa;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .type-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .type-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+
+    .type-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(99, 132, 245, 0.14);
+      color: var(--accent);
+    }
+
+    .rec-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--ok-text);
+    }
+
+    .type-desc {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* Segmented buttons */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      padding: 4px;
+      border-radius: 13px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .segmented.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .segmented.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .seg-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--accent-grad);
+      color: #ffffff;
+      box-shadow: 0 6px 14px -6px rgba(91, 124, 250, 0.65);
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--panel-solid);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      border: none;
+      background: var(--accent-grad);
+      color: #ffffff;
+      box-shadow: 0 10px 22px -10px rgba(91, 124, 250, 0.72);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.06);
+    }
+
+    /* Right column: Stage + Form + Inspector */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .stage-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .widget-holder {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* Simulated form */
+    .sim-form {
+      width: 100%;
+      max-width: 440px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sim-form-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .token-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      color: var(--muted);
+    }
+
+    .token-pill.ready {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    .field-input {
+      width: 100%;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-solid);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent);
+    }
+
+    .form-result {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .form-result.show { display: block; }
+    .form-result.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .form-result.err { background: var(--err-bg); color: var(--err-text); }
+
+    /* Developer inspector */
+    .inspector-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .inspector-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .code-box {
+      position: relative;
+      border-radius: 14px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+      margin: 0;
+      min-height: 170px;
+      max-height: 290px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .copy-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--panel-solid);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .log-list {
+      border-radius: 14px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      min-height: 170px;
+      max-height: 290px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .log-entry {
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border-left: 3px solid #60a5fa;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .log-entry.ok { border-left-color: #34d399; }
+    .log-entry.err { border-left-color: #fb7185; }
+    .log-entry.warn { border-left-color: #fbbf24; }
+
+    .log-head {
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: #93c5fd;
+    }
+    .log-entry.ok .log-head { color: #6ee7b7; }
+    .log-entry.err .log-head { color: #fda4af; }
+    .log-entry.warn .log-head { color: #fcd34d; }
+
+    .footer {
+      margin-top: 26px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-brand">
+        <div class="logo-badge">AV</div>
+        <div>
+          <h1>AWMC-Verify <span class="version-tag">v0.1.0 · Open Source</span></h1>
+          <p>舞萌元素多模态抗 VLM 网页人机验证组件 · 原生 Web Component + Shadow DOM + HMAC-SHA256 一次性验签</p>
+        </div>
+      </div>
+      <div class="hero-badges">
+        <span class="feat-pill">5 种视觉题型</span>
+        <span class="feat-pill">零前端依赖</span>
+        <span class="feat-pill">一行 HTML 接入</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Control panel -->
+      <section class="panel" aria-label="交互式控制面板">
+        <h2 class="panel-title">
+          配置游乐场
+          <span class="panel-sub">实时驱动 &lt;awmc-verify&gt;</span>
+        </h2>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>题型随机池（支持多选）</span>
+            <span id="selectedTypesCount">已选 2 项</span>
+          </div>
+          <div class="type-list" id="typeList">
+            <label class="type-item active">
+              <input type="checkbox" value="maimai" checked />
+              <div class="type-copy">
+                <div class="type-head">
+                  舞萌蓝图角色 <span class="type-code">maimai</span> <span class="rec-tag">推荐</span>
+                </div>
+                <div class="type-desc">清透双色调蓝图印刷风旅行伙伴辨识，剥离发色线索</div>
+              </div>
+            </label>
+            <label class="type-item active">
+              <input type="checkbox" value="wire" checked />
+              <div class="type-copy">
+                <div class="type-head">
+                  有机细线追踪 <span class="type-code">wire</span> <span class="rec-tag">推荐</span>
+                </div>
+                <div class="type-desc">全单色密集有机缠绕曲线，无平台挖空防 VLM 串轨</div>
+              </div>
+            </label>
+            <label class="type-item">
+              <input type="checkbox" value="note" />
+              <div class="type-copy">
+                <div class="type-head">
+                  音符 / 交叉滑条 <span class="type-code">note</span>
+                </div>
+                <div class="type-desc">圆盘交叉滑条追踪、WiFi、EX 保护套、绝赞与无理配置</div>
+              </div>
+            </label>
+            <label class="type-item">
+              <input type="checkbox" value="motion" />
+              <div class="type-copy">
+                <div class="type-head">
+                  3px 护眼动图 <span class="type-code">motion</span>
+                </div>
+                <div class="type-desc">动态噪点视差 GIF，单帧全雪花，播放即浮现数字</div>
+              </div>
+            </label>
+            <label class="type-item">
+              <input type="checkbox" value="mirror" />
+              <div class="type-copy">
+                <div class="type-head">
+                  曲绘镜像找不同 <span class="type-code">mirror</span>
+                </div>
+                <div class="type-desc">外圈音符干扰下的舞萌曲绘水平镜像手性识别</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>难度档位</span></div>
+          <div class="segmented" id="difficultyGroup">
+            <button type="button" class="seg-btn" data-difficulty="easy">简单</button>
+            <button type="button" class="seg-btn active" data-difficulty="medium">中等</button>
+            <button type="button" class="seg-btn" data-difficulty="hard">困难</button>
+            <button type="button" class="seg-btn" data-difficulty="devil">魔鬼</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>单题最大尝试次数</span></div>
+          <div class="segmented cols-3" id="attemptsGroup">
+            <button type="button" class="seg-btn active" data-attempts="1">1 次</button>
+            <button type="button" class="seg-btn" data-attempts="2">2 次</button>
+            <button type="button" class="seg-btn" data-attempts="3">3 次</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>主题外观</span></div>
+          <div class="segmented cols-2" id="themeGroup">
+            <button type="button" class="seg-btn active" data-theme="light">☀️ 亮色清透</button>
+            <button type="button" class="seg-btn" data-theme="dark">🌙 暗夜霓虹</button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="refreshWidgetBtn">换一道题</button>
+          <button type="button" class="btn" id="resetWidgetBtn">重置验证态</button>
+        </div>
+      </section>
+
+      <!-- Right: Live widget + Demo form + Code & Logs -->
+      <div class="right-col">
+        <section class="panel stage-panel" aria-label="组件实时预览与表单验证">
+          <form id="demoForm" style="width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px;">
+            <div class="widget-holder">
+              <awmc-verify
+                id="captchaWidget"
+                api-base=""
+                types="maimai,wire"
+                difficulty="medium"
+                max-attempts="1"
+                theme="light">
+              </awmc-verify>
+            </div>
+
+            <div class="sim-form">
+              <div class="sim-form-title">
+                <span>示例业务表单提交</span>
+                <span class="token-pill" id="tokenStatusPill">等待验证通过</span>
+              </div>
+              <input class="field-input" type="text" name="username" value="maimai_player" placeholder="示例用户名" />
+              <button type="submit" class="btn btn-primary" id="submitFormBtn">
+                提交表单并调用 /api/captcha/validate-pass
+              </button>
+              <div class="form-result" id="formResult"></div>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel" aria-label="开发者代码与实时日志">
+          <div class="inspector-grid">
+            <div>
+              <h3 class="panel-title">
+                实时嵌入代码
+                <button type="button" class="copy-btn" id="copySnippetBtn">复制代码</button>
+              </h3>
+              <pre class="code-box" id="embedSnippet"></pre>
+            </div>
+            <div>
+              <h3 class="panel-title">
+                实时事件与 API 响应
+                <button type="button" class="copy-btn" id="clearLogBtn">清空</button>
+              </h3>
+              <div class="log-list" id="eventLog"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      AWMC-Verify · MIT Licensed Code · 舞萌 DX 相关角色与曲绘素材版权归 SEGA CORPORATION 所有，仅用于社区防机器人验证演示
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const widget = document.getElementById("captchaWidget");
+      const typeList = document.getElementById("typeList");
+      const selectedTypesCount = document.getElementById("selectedTypesCount");
+      const difficultyGroup = document.getElementById("difficultyGroup");
+      const attemptsGroup = document.getElementById("attemptsGroup");
+      const themeGroup = document.getElementById("themeGroup");
+      const refreshWidgetBtn = document.getElementById("refreshWidgetBtn");
+      const resetWidgetBtn = document.getElementById("resetWidgetBtn");
+      const embedSnippet = document.getElementById("embedSnippet");
+      const copySnippetBtn = document.getElementById("copySnippetBtn");
+      const eventLog = document.getElementById("eventLog");
+      const clearLogBtn = document.getElementById("clearLogBtn");
+      const demoForm = document.getElementById("demoForm");
+      const tokenStatusPill = document.getElementById("tokenStatusPill");
+      const formResult = document.getElementById("formResult");
+
+      const state = {
+        types: ["maimai", "wire"],
+        difficulty: "medium",
+        maxAttempts: "1",
+        theme: "light",
+      };
+
+      function nowTime() {
+        const d = new Date();
+        return d.toTimeString().slice(0, 8);
+      }
+
+      function appendLog(title, payload, level) {
+        const entry = document.createElement("div");
+        entry.className = "log-entry" + (level ? " " + level : "");
+        const head = document.createElement("div");
+        head.className = "log-head";
+        head.textContent = `[${nowTime()}] ${title}`;
+        const body = document.createElement("div");
+        body.textContent = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
+        entry.appendChild(head);
+        entry.appendChild(body);
+        eventLog.prepend(entry);
+      }
+
+      function updateSnippet() {
+        const origin = window.location.origin && window.location.origin !== "null"
+          ? window.location.origin
+          : "https://your-verify-host.example";
+        const typesAttr = state.types.join(",");
+        const lines = [
+          `<script src="${origin}/static/awmc-verify.js"><\/script>`,
+          `<awmc-verify`,
+          `  api-base="${origin}"`,
+          `  types="${typesAttr}"`,
+          `  difficulty="${state.difficulty}"`,
+          state.maxAttempts !== "1" ? `  max-attempts="${state.maxAttempts}"` : null,
+          `  theme="${state.theme}">`,
+          `</awmc-verify>`,
+          ``,
+          `<script>`,
+          `  document.querySelector('awmc-verify')`,
+          `    .addEventListener('verified', (e) => {`,
+          `      console.log('pass_token:', e.detail.passToken);`,
+          `    });`,
+          `<\/script>`,
+        ].filter((line) => line !== null);
+        embedSnippet.textContent = lines.join("\n");
+      }
+
+      function updateTokenPill() {
+        const tok = widget.getPassToken();
+        if (tok) {
+          tokenStatusPill.textContent = "已捕获 pass_token ✓";
+          tokenStatusPill.classList.add("ready");
+        } else {
+          tokenStatusPill.textContent = "等待验证通过";
+          tokenStatusPill.classList.remove("ready");
+        }
+      }
+
+      function showFormResult(text, ok) {
+        formResult.textContent = text;
+        formResult.className = "form-result show " + (ok ? "ok" : "err");
+      }
+
+      // Multi-select checkboxes
+      typeList.addEventListener("change", (event) => {
+        const target = event.target;
+        if (!target || target.type !== "checkbox") return;
+        const boxes = Array.from(typeList.querySelectorAll('input[type="checkbox"]'));
+        const checked = boxes.filter((b) => b.checked);
+        if (checked.length === 0) {
+          target.checked = true;
+          appendLog("提示", "请至少保留勾选 1 种题型。", "warn");
+          return;
+        }
+        boxes.forEach((b) => {
+          b.closest(".type-item").classList.toggle("active", b.checked);
+        });
+        state.types = checked.map((b) => b.value);
+        selectedTypesCount.textContent = `已选 ${state.types.length} 项`;
+        widget.setAttribute("types", state.types.join(","));
+        updateSnippet();
+        updateTokenPill();
+      });
+
+      // Difficulty buttons
+      difficultyGroup.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-difficulty]");
+        if (!btn) return;
+        difficultyGroup.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.difficulty = btn.dataset.difficulty;
+        widget.setAttribute("difficulty", state.difficulty);
+        updateSnippet();
+        updateTokenPill();
+      });
+
+      // Max attempts buttons
+      attemptsGroup.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-attempts]");
+        if (!btn) return;
+        attemptsGroup.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.maxAttempts = btn.dataset.attempts;
+        widget.setAttribute("max-attempts", state.maxAttempts);
+        updateSnippet();
+      });
+
+      // Theme buttons
+      themeGroup.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-theme]");
+        if (!btn) return;
+        themeGroup.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.theme = btn.dataset.theme;
+        document.documentElement.setAttribute("data-theme", state.theme);
+        widget.setAttribute("theme", state.theme);
+        updateSnippet();
+      });
+
+      refreshWidgetBtn.addEventListener("click", () => {
+        formResult.className = "form-result";
+        widget.refresh();
+        updateTokenPill();
+      });
+
+      resetWidgetBtn.addEventListener("click", () => {
+        formResult.className = "form-result";
+        widget.reset();
+        updateTokenPill();
+      });
+
+      copySnippetBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(embedSnippet.textContent);
+          copySnippetBtn.textContent = "已复制 ✓";
+          setTimeout(() => { copySnippetBtn.textContent = "复制代码"; }, 1400);
+        } catch (_err) {
+          copySnippetBtn.textContent = "请手动复制";
+        }
+      });
+
+      clearLogBtn.addEventListener("click", () => {
+        eventLog.innerHTML = "";
+      });
+
+      // Widget events
+      widget.addEventListener("loaded", (e) => {
+        updateTokenPill();
+        appendLog("event: loaded", e.detail, "");
+      });
+
+      widget.addEventListener("verified", (e) => {
+        updateTokenPill();
+        appendLog("event: verified", e.detail, "ok");
+      });
+
+      widget.addEventListener("failed", (e) => {
+        updateTokenPill();
+        appendLog("event: failed", e.detail, "err");
+      });
+
+      widget.addEventListener("expired", (e) => {
+        updateTokenPill();
+        appendLog("event: expired", e.detail, "warn");
+      });
+
+      // Simulated form submit -> server one-time validate-pass
+      demoForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(demoForm);
+        const passToken = String(fd.get("awmc_verify_pass_token") || widget.getPassToken() || "").trim();
+        const username = String(fd.get("username") || "guest");
+
+        if (!passToken) {
+          showFormResult("提交被拦截：尚未完成 AWMC-Verify 人机验证（隐藏字段 awmc_verify_pass_token 为空）。", false);
+          appendLog("POST /api/captcha/validate-pass (blocked)", { reason: "missing_pass_token" }, "warn");
+          return;
+        }
+
+        try {
+          const resp = await fetch("/api/captcha/validate-pass", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pass_token: passToken }),
+          });
+          const data = await resp.json();
+          appendLog("POST /api/captcha/validate-pass", data, data.valid ? "ok" : "err");
+
+          if (data.valid) {
+            showFormResult(
+              `✓ 服务端一次性验签通过！用户 ${username} 的表单已接受（再次点击将触发防重放拦截）。`,
+              true
+            );
+          } else {
+            showFormResult(
+              `✗ 服务端验签拒绝（reason=${data.reason || "invalid"}）：pass_token 已消费或失效，防重放保护生效！`,
+              false
+            );
+          }
+        } catch (err) {
+          showFormResult(`请求异常：${err && err.message ? err.message : "network error"}`, false);
+        }
+      });
+
+      updateSnippet();
+    })();
+  </script>
+</body>
+</html>

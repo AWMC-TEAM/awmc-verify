@@ -1,0 +1,39 @@
+MIT License
+
+Copyright (c) 2026 AWMC-TEAM
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-Party Asset & Trademark Notice (素材与商标免责声明):
+
+1. AWMC-Verify's source code (backend API, Web Component, challenge generation
+   algorithms, wire/motion generators, and fallback vector renderers) is
+   licensed under the MIT License above.
+2. "maimai" / "maimai DX" (舞萌 DX), character illustrations, song jackets,
+   note sprites, and related trademarks belong to SEGA CORPORATION and their
+   respective copyright holders.
+3. Any optional third-party game imagery referenced via local directories
+   (`AWMC_VERIFY_STATIC_DIR` / `MAIMAI_CAPTCHA_STATIC_DIR`) is NOT covered by
+   the MIT License and is intended strictly for non-commercial community
+   anti-bot verification or educational demonstration. Deployers are
+   responsible for complying with applicable asset licenses or using the
+   built-in procedural / vector fallback modes (`wire`, `motion`, or fallback
+   vector cards).
