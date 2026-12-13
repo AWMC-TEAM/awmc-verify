@@ -15,8 +15,9 @@ from __future__ import annotations
 import argparse
 import base64
 import os
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,10 +26,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 try:
-    from .engine_adapter import CaptchaEngineAdapter, default_adapter
+    from .engine_adapter import DIFFICULTIES, WEB_CAPTCHA_TYPES, CaptchaEngineAdapter, default_adapter
     from .store import ChallengeStore
 except ImportError:
-    from engine_adapter import CaptchaEngineAdapter, default_adapter  # type: ignore[no-redef]
+    from engine_adapter import DIFFICULTIES, WEB_CAPTCHA_TYPES, CaptchaEngineAdapter, default_adapter  # type: ignore[no-redef]
     from store import ChallengeStore  # type: ignore[no-redef]
 
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
@@ -61,6 +62,42 @@ class ChallengeRequest(BaseModel):
     )
 
 
+def _policy_cap(name: str, low: int, high: int) -> int:
+    value = int(os.environ.get(name, high))
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be in [{low}, {high}]")
+    return value
+
+
+@dataclass(frozen=True)
+class ChallengePolicy:
+    """Deployment limits, independent of the widget and its client-supplied hints."""
+
+    types: Tuple[str, ...]
+    min_difficulty: str
+    max_attempts: int
+    max_ttl: int
+
+    @classmethod
+    def from_env(cls) -> ChallengePolicy:
+        raw = os.environ.get("AWMC_VERIFY_TYPES")
+        pool = tuple(dict.fromkeys(t.strip().lower() for t in raw.split(","))) if raw is not None else ()
+        if any(t not in WEB_CAPTCHA_TYPES for t in pool):
+            raise ValueError("AWMC_VERIFY_TYPES must list valid public challenge types")
+        floor = os.environ.get("AWMC_VERIFY_MIN_DIFFICULTY", "easy").strip().lower()
+        if floor not in DIFFICULTIES:
+            raise ValueError("Invalid AWMC_VERIFY_MIN_DIFFICULTY")
+        return cls(
+            types=pool,
+            min_difficulty=floor,
+            max_attempts=_policy_cap("AWMC_VERIFY_MAX_ATTEMPTS", 1, 5),
+            max_ttl=_policy_cap("AWMC_VERIFY_MAX_TTL_SECONDS", 15, 600),
+        )
+
+    def difficulty(self, requested: str) -> str:
+        return DIFFICULTIES[max(DIFFICULTIES.index(requested), DIFFICULTIES.index(self.min_difficulty))]
+
+
 class VerifyRequest(BaseModel):
     token: str = Field(..., min_length=1, description="题目签发时返回的一次性 challenge token。")
     answer: str = Field(..., description="用户提交的答案。")
@@ -91,6 +128,7 @@ def create_app(
     """构建 AWMC-Verify FastAPI 应用实例，便于独立部署或单测注入自定义 Store。"""
     engine_adapter = adapter or default_adapter
     challenge_store = store or ChallengeStore()
+    policy = ChallengePolicy.from_env()
     static_root = (frontend_dir or FRONTEND_DIR).resolve()
 
     application = FastAPI(
@@ -140,10 +178,10 @@ def create_app(
             "types": engine_adapter.list_types(),
             "difficulties": engine_adapter.list_difficulties(),
             "defaults": {
-                "types": ["maimai", "wire"],
-                "difficulty": "medium",
+                "types": list(policy.types) or ["maimai", "wire"],
+                "difficulty": policy.difficulty("medium"),
                 "max_attempts": 1,
-                "ttl_seconds": 90,
+                "ttl_seconds": min(90, policy.max_ttl),
             },
         }
 
@@ -151,22 +189,28 @@ def create_app(
     async def create_challenge(req: ChallengeRequest) -> Dict[str, Any]:
         try:
             generated = await engine_adapter.generate(
-                types=req.types,
-                difficulty=req.difficulty,
-                exclude_kind=req.exclude_kind,
+                types=policy.types or req.types,
+                difficulty=policy.difficulty(engine_adapter.normalize_difficulty(req.difficulty)),
+                # A locked pool must not be narrowed by an untrusted previous-kind hint.
+                exclude_kind=None if policy.types else req.exclude_kind,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"生成验证码失败: {exc}") from exc
+            raise HTTPException(status_code=500, detail="生成验证码失败，请稍后重试。") from exc
+
+        if ((policy.types and generated.public_type not in policy.types)
+                or generated.difficulty not in DIFFICULTIES
+                or generated.difficulty != policy.difficulty(generated.difficulty)):
+            raise HTTPException(status_code=503, detail="验证码暂不可用，请稍后重试。")
 
         record = challenge_store.create(
             kind=generated.kind,
             public_type=generated.public_type,
             difficulty=generated.difficulty,
             answer=generated.answer,
-            ttl_seconds=req.ttl_seconds,
-            max_attempts=req.max_attempts,
+            ttl_seconds=min(req.ttl_seconds, policy.max_ttl),
+            max_attempts=min(req.max_attempts, policy.max_attempts),
         )
 
         image_b64 = base64.b64encode(generated.image).decode("ascii")

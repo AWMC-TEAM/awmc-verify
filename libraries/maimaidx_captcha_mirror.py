@@ -9,8 +9,8 @@
 - 曲绘与头像在抽选时执行 NumPy 实时不对称度与旋转手性校验，并做轻量内存缓存，避免抽到对称图。
 - 四档难度：
   - easy  ：2×2（4 格，同角度 0°）
-  - medium：2×3（6 格，随机 0°/90°/180°/270° 正交旋转）
-  - hard  ：3×3（9 格，随机 0°~345° 任意角度旋转，步进 15°）
+  - medium：2×3（6 格，正交旋转加每格 ±5° 微调）
+  - hard  ：3×3（9 格，按 15° 分区随机旋转，区内独立微调）
   - devil ：3×4（12 格，任意角度旋转 + 极轻微缩放/亮度变化防简单像素哈希比对）
 """
 import asyncio
@@ -67,7 +67,7 @@ _LEVEL_SPECS: Dict[str, Tuple[int, int, int, int, Tuple[int, int, int], str, str
     'medium': (
         3, 2, 198, 14, (36, 132, 226),
         '忽略外圈音符与旋转，找出唯一左右镜像翻转的{subject}（回复 1~6）',
-        '忽略 90° 旋转角度，找出唯一左右镜像翻转的{subject}（回复 1~6）',
+        '忽略旋转角度与微弱缩放，找出唯一左右镜像翻转的{subject}（回复 1~6）',
     ),
     'hard': (
         3, 3, 184, 14, (232, 126, 28),
@@ -776,9 +776,9 @@ def _select_asset(rng: random.Random, source: Optional[str], disc_diameter: int)
 
 # ---------------------------------------------------------------- 角度排布与渲染
 
-def _choose_angles(level: str, total: int, rng: random.Random) -> List[int]:
+def _choose_angles(level: str, total: int, rng: random.Random) -> List[float]:
     if level == 'easy':
-        return [0] * total
+        return [0.0] * total
     if level == 'medium':
         # 保证 4 种正交角度充分覆盖，不出现全员同一角度
         base = [0, 90, 180, 270]
@@ -786,17 +786,17 @@ def _choose_angles(level: str, total: int, rng: random.Random) -> List[int]:
         while len(angles) < total:
             angles.append(rng.choice(base))
         rng.shuffle(angles)
-        return angles[:total]
+        return [(a + rng.uniform(-5.0, 5.0)) % 360 for a in angles[:total]]
     # hard / devil：0°~345° 每 15° 一档，尽量分散不扎堆
     all_angles = list(range(0, 360, 15))
     rng.shuffle(all_angles)
-    return all_angles[:total]
+    return [(a + rng.uniform(-6.0, 6.0)) % 360 for a in all_angles[:total]]
 
 
 def _render_cell_subject(
     base_2x: Image.Image,
     target_d: int,
-    angle: int,
+    angle: float,
     *,
     scale_factor: float = 1.0,
     brightness: float = 1.0,
@@ -956,7 +956,7 @@ def _render_grid_image(
     base_2x: Image.Image,
     is_photo_disc: bool,
     answer_index: int,
-    angles: Sequence[int],
+    angles: Sequence[float],
     rng: random.Random,
 ) -> Tuple[bytes, bool]:
     cols, rows, cell_size, gap, accent_rgb, sub_with_notes, sub_no_notes = _LEVEL_SPECS[level]
@@ -1062,6 +1062,7 @@ def _render_grid_image(
     ring_overlay = _make_judgment_ring_overlay(disc_d) if has_notes else None
     note_slots_per_cell = _plan_cell_note_slots(cols * rows, rng) if has_notes else []
 
+    min_scale = {'medium': 0.97, 'hard': 0.95, 'devil': 0.92}.get(level, 1.0)
     for idx in range(cols * rows):
         r, c = divmod(idx, cols)
         x0 = pad_x + c * (cell_size + gap)
@@ -1083,7 +1084,8 @@ def _render_grid_image(
 
         is_answer = (idx == answer_index)
         src_2x = mirrored_2x if is_answer else base_2x
-        scale_factor = rng.uniform(0.92, 1.00) if level == 'devil' else 1.0
+        # 同一题内独立等比缩小，不改变手性，也不放大裁切主体。
+        scale_factor = rng.uniform(min_scale, 1.0) if min_scale < 1.0 else 1.0
         brightness = rng.uniform(0.94, 1.06) if level == 'devil' else 1.0
 
         rendered = _render_cell_subject(

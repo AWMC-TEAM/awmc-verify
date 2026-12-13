@@ -285,10 +285,10 @@ class CaptchaEngineAdapter:
             else:
                 max_choice = _GRID_COUNTS.get(difficulty, 6)
 
-        if str(answer).isdigit():
-            max_choice = max(max_choice, int(answer))
-
+        # The public option count must depend on the task, never on the secret.
         options = tuple(str(i) for i in range(1, max_choice + 1))
+        if str(answer) not in options:
+            raise RuntimeError("Challenge answer does not match its public choice range")
         return "choice", options, None
 
     async def generate(

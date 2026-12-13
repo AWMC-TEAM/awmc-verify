@@ -70,8 +70,29 @@ python -m backend.server --host 127.0.0.1 --port 8088
 | :--- | :--- | :--- |
 | `AWMC_VERIFY_LIB_DIR` / `MAIMAI_CAPTCHA_LIB_DIR` | 指向包含 `maimaidx_captcha_*.py` 的目录 | 自动优先加载仓库内置 `./libraries` |
 | `AWMC_VERIFY_STATIC_DIR` / `MAIMAI_CAPTCHA_STATIC_DIR` | 指向可选字体/曲绘静态资源目录 | 自动探测（缺失时优雅降级为内置矢量兜底） |
-| `AWMC_VERIFY_SECRET` | HMAC-SHA256 签发 `pass_token` 的服务端密钥（多进程部署必设） | 进程启动随机 32 字节 |
+| `AWMC_VERIFY_SECRET` | HMAC-SHA256 签发 `pass_token` 的服务端密钥 | 进程启动随机 32 字节 |
 | `AWMC_VERIFY_CORS_ORIGINS` | 逗号分隔的允许跨域来源 | `*` |
+| `AWMC_VERIFY_TYPES` | 固定题型池，英文逗号分隔。配置后忽略客户端 `types` 和 `exclude_kind` | 未设置，沿用组件选择 |
+| `AWMC_VERIFY_MIN_DIFFICULTY` | 服务端难度下限，保留客户端请求的更高难度 | `easy` |
+| `AWMC_VERIFY_MAX_ATTEMPTS` | 同一题最多作答次数，范围 1–5 | 上限 5，默认请求 1 |
+| `AWMC_VERIFY_MAX_TTL_SECONDS` | 题目有效期上限，范围 15–600 秒 | 上限 600 秒，默认请求 90 秒 |
+
+### 4. 生产环境的出题策略
+
+公开访问的服务应在服务端固定题型池，并限制单题尝试次数和有效期。以下示例只使用不需要外部素材的两种题型。有完整角色素材包的站点可改为 `maimai,wire,note`。切换前确认业务插件允许池内全部题型，并给前端保留相同的配置。
+
+```dotenv
+AWMC_VERIFY_TYPES=wire,motion
+AWMC_VERIFY_MIN_DIFFICULTY=medium
+AWMC_VERIFY_MAX_ATTEMPTS=1
+AWMC_VERIFY_MAX_TTL_SECONDS=90
+```
+
+策略在创建应用时读取，配置错误会阻止启动。未配置时保留已有请求行为。组件和演示页共用同一策略，显示时请使用服务端返回的实际题型、难度和剩余次数。角色题无素材时使用的几何占位图只适合联调，正式启用前应核查题面是否可辨认。
+
+当前题目和一次性通行凭证都保存在进程内，建议单进程运行。仅共享密钥无法同步不同进程的题目与消费记录。请在受信任的入口处另行限制重复取题，并由业务后端调用 `validate-pass`。客户端的 `elapsed_ms` 仅供展示，不应用于放行。
+
+中等难度角色题和非简单镜像题在每个格子内独立微调旋转与缩放，保持格子位置和作答规则不变。评估效果时按题型与难度分别记录真人首答正确率、中位用时、换题率和授权离线模型首答正确率。只用一次性新题对照，避免将接口测试结果当成模型识别率。
 
 ---
 

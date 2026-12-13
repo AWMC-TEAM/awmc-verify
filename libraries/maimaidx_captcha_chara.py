@@ -600,7 +600,7 @@ def _plan_cells(
     else:
         cover_flags = [False] * total
 
-    # hard / devil 背景风格与旋转/缩放参数
+    # 目标和干扰项使用相同的姿态分布，避免固定素材逐像素重复。
     dist_iter = iter(chosen_distractors)
     entries: List[_CellEntry] = []
 
@@ -620,7 +620,10 @@ def _plan_cells(
             )
 
         use_cover = cover_flags[idx]
-        if level == 'hard':
+        if level == 'medium':
+            angle = rng.uniform(-5.0, 5.0)
+            scale = rng.uniform(0.96, 1.00)
+        elif level == 'hard':
             sign = -1.0 if rng.random() < 0.5 else 1.0
             angle = sign * rng.uniform(3.0, 8.0)
             scale = rng.uniform(0.94, 1.00)

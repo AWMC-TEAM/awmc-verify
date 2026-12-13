@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import base64
+import os
+import random
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -235,8 +238,101 @@ def test_ttl_expiration_and_invalid_type() -> None:
     assert token not in store._challenges
 
 
+def test_server_owned_challenge_policy() -> None:
+    limits = {
+        "AWMC_VERIFY_TYPES": "wire,motion",
+        "AWMC_VERIFY_MIN_DIFFICULTY": "medium",
+        "AWMC_VERIFY_MAX_ATTEMPTS": "1",
+        "AWMC_VERIFY_MAX_TTL_SECONDS": "60",
+    }
+    store = ChallengeStore(secret_key="test-policy")
+    adapter = CaptchaEngineAdapter()
+    with patch.dict(os.environ, limits):
+        app = create_app(adapter=adapter, store=store)
+    client = TestClient(app)
+    defaults = client.get("/api/captcha/types").json()["defaults"]
+    assert defaults == {"types": ["wire", "motion"], "difficulty": "medium",
+                        "max_attempts": 1, "ttl_seconds": 60}
+
+    with patch.object(adapter, "generate", wraps=adapter.generate) as generate:
+        response = client.post("/api/captcha/challenge", json={
+            "types": "mirror", "difficulty": "easy", "exclude_kind": "wire",
+            "max_attempts": 5, "ttl_seconds": 600,
+        })
+        generate.assert_awaited_once_with(types=("wire", "motion"), difficulty="medium", exclude_kind=None)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["type"] in ("wire", "motion")
+    assert data["difficulty"] == "medium"
+    assert data["max_attempts"] == 1 and data["ttl_seconds"] == 60
+    assert "answer" not in data
+    record = store._challenges[data["token"]]
+    assert record.expires_at - record.created_at == 60
+    wrong = client.post("/api/captcha/verify", json={"token": record.token, "answer": ""})
+    assert wrong.json()["status"] == "exhausted"
+    assert record.token not in store._challenges
+
+    # A minimum may raise difficulty, but never weaken a stronger request.
+    stronger = client.post("/api/captcha/challenge", json={"difficulty": "hard", "ttl_seconds": 30})
+    assert stronger.json()["difficulty"] == "hard" and stronger.json()["ttl_seconds"] == 30
+
+
+def test_invalid_policy_fails_at_startup() -> None:
+    for key, value in [
+        ("TYPES", ""), ("TYPES", "wire,invalid"), ("MIN_DIFFICULTY", "invalid"),
+        ("MAX_ATTEMPTS", "0"), ("MAX_TTL_SECONDS", "601"),
+    ]:
+        with patch.dict(os.environ, {"AWMC_VERIFY_" + key: value}):
+            try:
+                create_app()
+            except ValueError:
+                continue
+            raise AssertionError(f"Expected invalid {key} to be rejected")
+
+
+def test_choice_metadata_independent_of_answer() -> None:
+    adapter = CaptchaEngineAdapter()
+    for answer in ("1", "6"):
+        mode, choices, digits = adapter._infer_input_spec("chara", "medium", "", "", answer)
+        assert mode == "choice" and choices == tuple("123456") and digits is None
+    try:
+        adapter._infer_input_spec("chara", "medium", "", "", "7")
+    except RuntimeError:
+        return
+    raise AssertionError("Inconsistent renderer metadata must stop issuance")
+
+
+def test_grid_variation_preserves_layout() -> None:
+    from libraries import maimaidx_captcha_chara as chara, maimaidx_captcha_mirror as mirror
+
+    rng = random.Random(1234)
+    for index in range(6):
+        _, cells = chara._plan_cells("medium", "salt", index, 6, rng)
+        assert [i for i, cell in enumerate(cells) if cell.is_target] == [index]
+        assert all(-5 <= cell.angle_deg <= 5 and 0.96 <= cell.scale_factor <= 1 for cell in cells)
+        assert len({cell.angle_deg for cell in cells}) == 6
+    assert mirror._choose_angles("easy", 4, rng) == [0] * 4
+    for difficulty, count in (("medium", 6), ("hard", 9), ("devil", 12)):
+        angles = mirror._choose_angles(difficulty, count, rng)
+        assert len(set(angles)) == count
+        spacing, radius = (90, 5) if difficulty == "medium" else (15, 6)
+        assert all(abs(a - round(a / spacing) * spacing) <= radius for a in angles)
+        if difficulty == "medium":
+            assert {round(a / 90) % 4 for a in angles} == {0, 1, 2, 3}
+        # Verify that an asymmetric fallback shape stays inside the canvas.
+        sprite = mirror._prepare_sprite_canvas(mirror._draw_vector_teapot(320), 160)
+        for a in angles:
+            image = mirror._render_cell_subject(sprite, 160, a)
+            left, top, right, bottom = image.getbbox()
+            assert 0 < left < right < image.width and 0 < top < bottom < image.height
+
+
 def run_all() -> None:
     tests = [
+        test_server_owned_challenge_policy,
+        test_invalid_policy_fails_at_startup,
+        test_choice_metadata_independent_of_answer,
+        test_grid_variation_preserves_layout,
         test_static_demo_and_types,
         test_all_five_types_generation_and_headers,
         test_retry_exhaustion_and_replay_block,
